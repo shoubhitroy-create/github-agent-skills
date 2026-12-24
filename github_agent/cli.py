@@ -59,29 +59,48 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON where applicable.",
     )
 
+    snapshot_help = "Read a local snapshot JSON file instead of collecting fresh GitHub data."
+    quiet_help = "Suppress progress on stderr when collecting account data."
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_auth = sub.add_parser("auth-check", parents=[common], help="Verify gh authentication.")
+    p_auth = sub.add_parser(
+        "auth-check",
+        parents=[common],
+        help="Verify gh authentication.",
+        description="Check whether gh is signed in and show the authenticated account.",
+    )
     p_auth.set_defaults(func=cmd_auth_check)
 
     p_snap = sub.add_parser(
-        "snapshot", parents=[common], help="Collect a normalized account snapshot."
+        "snapshot",
+        parents=[common],
+        help="Collect a normalized account snapshot.",
+        description="Collect account data from GitHub and optionally save it as snapshot JSON.",
     )
     p_snap.add_argument("--out", type=Path, help="Write snapshot JSON to this path.")
     p_snap.add_argument("--user", help="GitHub username (defaults to authenticated user).")
-    p_snap.add_argument("--no-readmes", action="store_true", help="Skip README enrichment.")
+    p_snap.add_argument(
+        "--no-readmes", action="store_true", help="Skip repository README enrichment."
+    )
     p_snap.add_argument("--no-workflows", action="store_true", help="Skip workflow checks.")
-    p_snap.add_argument("--check-homepages", action="store_true", help="Probe homepage URLs.")
-    p_snap.add_argument("--quiet", action="store_true", help="Suppress progress on stderr.")
+    p_snap.add_argument(
+        "--check-homepages",
+        action="store_true",
+        help="Probe repository homepage URLs over HTTP(S).",
+    )
+    p_snap.add_argument("--quiet", action="store_true", help=quiet_help)
     p_snap.set_defaults(func=cmd_snapshot)
 
     p_analyze = sub.add_parser(
-        "analyze", parents=[common], help="Analyze a snapshot and emit findings."
+        "analyze",
+        parents=[common],
+        help="Analyze a snapshot and emit findings.",
+        description="Analyze account data using the chosen skill and report findings.",
     )
     p_analyze.add_argument(
         "--snapshot",
         type=Path,
-        help="Snapshot JSON path. If omitted, collect a fresh snapshot.",
+        help=snapshot_help,
     )
     p_analyze.add_argument(
         "--skill",
@@ -94,16 +113,19 @@ def build_parser() -> argparse.ArgumentParser:
             "github-today",
             "all",
         ],
-        help="Which skill lens to apply.",
+        help="Which skill lens to apply (default: github-checkup).",
     )
     p_analyze.add_argument("--out", type=Path, help="Write findings JSON to this path.")
-    p_analyze.add_argument("--quiet", action="store_true")
+    p_analyze.add_argument("--quiet", action="store_true", help=quiet_help)
     p_analyze.set_defaults(func=cmd_analyze)
 
     p_findings = sub.add_parser(
-        "findings", parents=[common], help="Alias for analyze with JSON default."
+        "findings",
+        parents=[common],
+        help="Analyze a snapshot and emit JSON findings.",
+        description="Analyze account data. Always emits JSON findings for the chosen skill.",
     )
-    p_findings.add_argument("--snapshot", type=Path)
+    p_findings.add_argument("--snapshot", type=Path, help=snapshot_help)
     p_findings.add_argument(
         "--skill",
         default="all",
@@ -115,68 +137,108 @@ def build_parser() -> argparse.ArgumentParser:
             "github-today",
             "all",
         ],
+        help="Which skill lens to apply (default: all).",
     )
-    p_findings.add_argument("--out", type=Path)
-    p_findings.add_argument("--quiet", action="store_true")
+    p_findings.add_argument("--out", type=Path, help="Write findings JSON to this path.")
+    p_findings.add_argument("--quiet", action="store_true", help=quiet_help)
     p_findings.set_defaults(func=cmd_findings)
 
-    p_today = sub.add_parser("today", parents=[common], help="What needs attention on GitHub.")
-    p_today.add_argument("--snapshot", type=Path)
-    p_today.add_argument("--quiet", action="store_true")
+    p_today = sub.add_parser(
+        "today",
+        parents=[common],
+        help="What needs attention on GitHub.",
+        description="Show items needing attention, including review requests and open pull requests.",
+    )
+    p_today.add_argument("--snapshot", type=Path, help=snapshot_help)
+    p_today.add_argument("--quiet", action="store_true", help=quiet_help)
     p_today.set_defaults(func=cmd_today)
 
-    p_recap = sub.add_parser("recap", parents=[common], help="Summarize recent GitHub activity.")
-    p_recap.add_argument("--snapshot", type=Path)
+    p_recap = sub.add_parser(
+        "recap",
+        parents=[common],
+        help="Summarize recent GitHub activity.",
+        description="Summarize recent GitHub activity over the selected time window.",
+    )
+    p_recap.add_argument("--snapshot", type=Path, help=snapshot_help)
     p_recap.add_argument(
         "--since",
         default="30d",
         help="Time window: 7d, 30d, 90d, or year.",
     )
-    p_recap.add_argument("--quiet", action="store_true")
+    p_recap.add_argument("--quiet", action="store_true", help=quiet_help)
     p_recap.set_defaults(func=cmd_recap)
 
-    p_checkup = sub.add_parser("checkup", parents=[common], help="Friendly account checkup.")
-    p_checkup.add_argument("--snapshot", type=Path)
-    p_checkup.add_argument("--quiet", action="store_true")
+    p_checkup = sub.add_parser(
+        "checkup",
+        parents=[common],
+        help="Friendly account checkup.",
+        description="Get an account overview and prioritized findings without changing GitHub.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Offline example (from this repository, no GitHub login required):\n"
+            "  github-agent checkup --snapshot tests/fixtures/new_user.json"
+        ),
+    )
+    p_checkup.add_argument("--snapshot", type=Path, help=snapshot_help)
+    p_checkup.add_argument("--quiet", action="store_true", help=quiet_help)
     p_checkup.set_defaults(func=cmd_checkup)
 
-    p_cleanup = sub.add_parser("cleanup", parents=[common], help="Conservative cleanup candidates.")
-    p_cleanup.add_argument("--snapshot", type=Path)
-    p_cleanup.add_argument("--quiet", action="store_true")
+    p_cleanup = sub.add_parser(
+        "cleanup",
+        parents=[common],
+        help="Conservative cleanup candidates.",
+        description="Review cleanup candidates such as stale and empty repositories.",
+    )
+    p_cleanup.add_argument("--snapshot", type=Path, help=snapshot_help)
+    p_cleanup.add_argument("--quiet", action="store_true", help=quiet_help)
     p_cleanup.set_defaults(func=cmd_cleanup)
 
-    p_polish = sub.add_parser("polish", parents=[common], help="Presentation improvements.")
-    p_polish.add_argument("--snapshot", type=Path)
-    p_polish.add_argument("--quiet", action="store_true")
+    p_polish = sub.add_parser(
+        "polish",
+        parents=[common],
+        help="Presentation improvements.",
+        description="Find repository presentation improvements: missing READMEs, descriptions, and topics.",
+    )
+    p_polish.add_argument("--snapshot", type=Path, help=snapshot_help)
+    p_polish.add_argument("--quiet", action="store_true", help=quiet_help)
     p_polish.set_defaults(func=cmd_polish)
 
-    p_fix = sub.add_parser("fix", parents=[common], help="Low-risk safe fix proposals.")
-    p_fix.add_argument("--snapshot", type=Path)
-    p_fix.add_argument("--quiet", action="store_true")
+    p_fix = sub.add_parser(
+        "fix",
+        parents=[common],
+        help="Low-risk safe fix proposals.",
+        description="Suggest safe fixes without applying them to GitHub.",
+    )
+    p_fix.add_argument("--snapshot", type=Path, help=snapshot_help)
+    p_fix.add_argument("--quiet", action="store_true", help=quiet_help)
     p_fix.set_defaults(func=cmd_fix)
 
     p_propose = sub.add_parser(
         "propose",
         parents=[common],
         help="Build approval-required action proposals from findings JSON.",
+        description="Convert findings into JSON proposals to review before applying any change.",
     )
     p_propose.add_argument("findings", type=Path, help="Findings JSON from analyze/findings.")
-    p_propose.add_argument("--out", type=Path)
+    p_propose.add_argument("--out", type=Path, help="Write action proposals JSON to this path.")
     p_propose.set_defaults(func=cmd_propose)
 
     p_apply = sub.add_parser(
         "apply-metadata",
         parents=[common],
         help="Apply an approved low-risk repository metadata change.",
+        description="Preview or apply a repository metadata change. Dry run by default.",
     )
-    p_apply.add_argument("--repo", required=True, help="owner/name")
-    p_apply.add_argument("--description")
-    p_apply.add_argument("--homepage")
-    p_apply.add_argument("--topics", help="Comma-separated topics.")
+    p_apply.add_argument("--repo", required=True, help="Target repository in owner/name form.")
+    p_apply.add_argument("--description", help="New repository description.")
+    p_apply.add_argument("--homepage", help="New repository homepage URL.")
+    p_apply.add_argument(
+        "--topics", help="Comma-separated replacement topics (replaces the existing list)."
+    )
     p_apply.add_argument(
         "--execute",
         action="store_true",
-        help="Actually mutate GitHub. Without this flag, dry-run only.",
+        help="Apply the change on GitHub; approve it first. Without this flag, preview only.",
     )
     p_apply.set_defaults(func=cmd_apply_metadata)
 

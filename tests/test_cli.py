@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from github_agent.cli import main, parse_since
 
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -110,3 +112,47 @@ def test_auth_check_json(monkeypatch, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["logged_in"] is True
     assert data["username"] == "tester"
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("auth-check", ("Check whether gh is signed in",)),
+        ("snapshot", ("Collect account data from GitHub", "Write snapshot JSON to this path")),
+        ("analyze", ("Read a local snapshot JSON file", "Suppress progress on stderr")),
+        ("findings", ("Always emits JSON", "Which skill lens to apply", "Write findings JSON")),
+        ("today", ("review requests and open pull requests", "Read a local snapshot JSON file")),
+        ("recap", ("Summarize recent GitHub activity", "Time window: 7d, 30d, 90d, or year")),
+        ("checkup", ("Read a local snapshot JSON file", "Suppress progress on stderr")),
+        (
+            "cleanup",
+            (
+                "Review cleanup candidates such as stale and empty repositories",
+                "Suppress progress on stderr",
+            ),
+        ),
+        ("polish", ("Find repository presentation improvements", "Suppress progress on stderr")),
+        ("fix", ("Suggest safe fixes without applying them", "Suppress progress on stderr")),
+        ("propose", ("Write action proposals JSON to this path", "review before applying")),
+        (
+            "apply-metadata",
+            ("Dry run by default", "New repository description", "replacement topics"),
+        ),
+    ],
+)
+def test_subcommand_help_describes_usage(command, expected, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main([command, "--help"])
+    assert exc.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    for phrase in expected:
+        assert phrase in help_text
+
+
+def test_checkup_help_shows_offline_example(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["checkup", "--help"])
+    assert exc.value.code == 0
+    text = capsys.readouterr().out
+    assert "  github-agent checkup --snapshot tests/fixtures/new_user.json" in text
+    assert "no GitHub login required" in text
